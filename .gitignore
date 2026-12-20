@@ -1,0 +1,9 @@
+# Local build inputs/outputs (device APKs, extracted smali, built APKs, binaries)
+work/
+tools/
+*.apk
+*.dex
+*.pyc
+__pycache__/
+.scratch/
+.pi/
