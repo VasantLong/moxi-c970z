@@ -25,7 +25,7 @@ MOXI C970Z（Android 4.0.4 / API 15，Freescale i.MX 6SoloLite，825×1200 墨�
   - `EpdControllerManager`：native 直写坐标变换 `(Lx,Ly)→(Ly,825-Lx)`；`enablePost` 按 View 记录刷新状态
   - `BrushView`：ACTION_DOWN 直接落笔、删除 MOVE 日志、橡皮 CLEAR/alpha255/`enablePost(1)`、笔尾自动切换橡皮并在抬起后恢复
   - `SmartReader`/`ReadingNoteActivity`/`BookShelfActivity`：点击防抖 1000ms→100ms、手写/橡皮按钮文字立即刷新；`ReadingNoteActivity` 右上角加返回按钮 `ll_back`（复用保存确认）；`ReaderView` 笔尾直接交给 `BrushView`
-- `scripts/fetch-tools.sh`：下载 smali/baksmali 2.5.2 及依赖到 `tools/libs/`；无系统 Java 时下载 Adoptium Temurin 8 JRE 到 `tools/jre/`
+- `scripts/fetch-tools.sh`：下载 smali/baksmali 2.5.2 及依赖到 `tools/libs/`；无系统 Java 时下载 Adoptium Temurin 8 JRE 到 `tools/jre/`（首次约 2 分钟，已有文件会跳过；调用时给足超时 ≥180s）
 - `scripts/build-patched-apk.sh`：baksmali → 应用 `patches/smali.patch` → 修 `bottom_menu.xml` → smali assemble → Master Key 重打包 `work/ca_launcher-patched.apk`
 - `scripts/patch_bottom_menu.py`：把 `res/layout/bottom_menu.xml` 中 8 个 `visibility=2`(GONE) 改为 0(VISIBLE)，保持 XML 等长
 - `scripts/build_patched_apk.py`：把打过补丁的 `classes.dex` / `bottom_menu.xml` 作为 ZIP **首个**同名条目，保留原签名条目在最后（Android 运行时读首个、JarVerifier 校验最后 → 保留原平台签名与 `android.uid.system`）；STORED 条目保持 4 字节对齐
@@ -60,7 +60,7 @@ bash scripts/install-patched-apk.sh      # 约 50–70s，超时 180s
 
 - 不要对产物再跑 `zipalign` / `apksigner` / 重签名：Master Key 依赖「首个条目被运行时读取、最后一个原条目被签名校验」的结构和原 `META-INF`。
 - 原 APK 与该补丁按 `C970Z.2017-10-11` 构建匹配；其他构建 patch 可能冲突或偏移不符，需重新核对。
-- 可用环境变量：`MOXI_SERIAL`、`MOXI_ADB`、`MOXI_ADB_TIMEOUT`、`MOXI_WORK`、`MOXI_TOOLS`、`MOXI_JAVA`、`MOXI_ZIG`。
+- 可用环境变量：`MOXI_SERIAL`、`MOXI_ADB`、`MOXI_ADB_TIMEOUT`、`MOXI_WORK`、`MOXI_TOOLS`、`MOXI_JAVA`、`MOXI_ZIG`、`MOXI_EXPLOIT_OUT`、`MAVEN_REPO`。
 
 ## 临时 root
 
