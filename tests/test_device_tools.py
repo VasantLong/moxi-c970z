@@ -191,6 +191,10 @@ class DeviceToolsTest(unittest.TestCase):
                         )
                         break
 
+    def test_gitignore_covers_agent_artifact(self):
+        lines = {line.strip() for line in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()}
+        self.assertIn("androguard.log", lines)
+
     def _make_tools_fixture(self, base):
         tools = base / "tools"
         libs = tools / "libs"
