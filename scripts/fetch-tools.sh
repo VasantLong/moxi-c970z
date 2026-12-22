@@ -32,6 +32,32 @@ for rel in "${JARS[@]}"; do
   mv "$LIBS/$name.part" "$LIBS/$name"
 done
 
+BUSYBOX="${MOXI_BUSYBOX:-$TOOLS/busybox-armv7l}"
+BUSYBOX_URL="${BUSYBOX_URL:-https://busybox.net/downloads/binaries/1.31.0-defconfig-multiarch-musl/busybox-armv7l}"
+if [ -s "$BUSYBOX" ]; then
+  echo "ok   busybox-armv7l"
+else
+  echo "fetch busybox-armv7l"
+  mkdir -p "$(dirname "$BUSYBOX")"
+  curl -fsSL --retry 3 --connect-timeout 20 -o "$BUSYBOX.part" "$BUSYBOX_URL"
+  if ! python3 - "$BUSYBOX.part" <<'PY'
+import struct, sys
+data = open(sys.argv[1], "rb").read(20)
+if len(data) < 20 or data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
+    raise SystemExit(1)
+if struct.unpack_from("<H", data, 18)[0] != 40:
+    raise SystemExit(1)
+PY
+  then
+    rm -f "$BUSYBOX.part"
+    echo "error: busybox is not a 32-bit little-endian ARM ELF: $BUSYBOX_URL" >&2
+    exit 1
+  fi
+  mv "$BUSYBOX.part" "$BUSYBOX"
+  chmod 755 "$BUSYBOX"
+  echo "ok   busybox-armv7l: ARM32 ELF"
+fi
+
 has_java=0
 if [ -x "$JRE/bin/java" ]; then
   has_java=1

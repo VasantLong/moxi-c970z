@@ -25,17 +25,19 @@ MOXI C970Z（Android 4.0.4 / API 15，Freescale i.MX 6SoloLite，825×1200 墨�
   - `EpdControllerManager`：native 直写坐标变换 `(Lx,Ly)→(Ly,825-Lx)`；`enablePost` 按 View 记录刷新状态
   - `BrushView`：ACTION_DOWN 直接落笔、删除 MOVE 日志、橡皮 CLEAR/alpha255/`enablePost(1)`、笔尾自动切换橡皮并在抬起后恢复
   - `SmartReader`/`ReadingNoteActivity`/`BookShelfActivity`：点击防抖 1000ms→100ms、手写/橡皮按钮文字立即刷新；`ReadingNoteActivity` 右上角加返回按钮 `ll_back`（复用保存确认）；`ReaderView` 笔尾直接交给 `BrushView`
-- `scripts/fetch-tools.sh`：下载 smali/baksmali 2.5.2 及依赖到 `tools/libs/`；无系统 Java 时下载 Adoptium Temurin 8 JRE 到 `tools/jre/`（首次约 2 分钟，已有文件会跳过；调用时给足超时 ≥180s）
+- `scripts/fetch-tools.sh`：下载 smali/baksmali 2.5.2 及依赖到 `tools/libs/`、静态 ARM32 busybox 到 `tools/busybox-armv7l`（`BUSYBOX_URL` 可覆盖，下载后校验 ELF32 ARM）；无系统 Java 时下载 Adoptium Temurin 8 JRE 到 `tools/jre/`（首次约 2 分钟，已有文件会跳过；调用时给足超时 ≥180s）
+- `scripts/moxi-adb.sh`：统一 adb 包装器（默认带 `-s` 与超时）；`install-busybox` 推送并验证 `/data/local/tmp/busybox`，`bsh '<cmd>'` 走 busybox sh，`getprop [regex]` 在主机侧过滤，其他参数透传 adb
 - `scripts/build-patched-apk.sh`：baksmali → 应用 `patches/smali.patch` → 修 `bottom_menu.xml` → smali assemble → Master Key 重打包 `work/ca_launcher-patched.apk`
 - `scripts/patch_bottom_menu.py`：把 `res/layout/bottom_menu.xml` 中 8 个 `visibility=2`(GONE) 改为 0(VISIBLE)，保持 XML 等长
 - `scripts/build_patched_apk.py`：把打过补丁的 `classes.dex` / `bottom_menu.xml` 作为 ZIP **首个**同名条目，保留原签名条目在最后（Android 运行时读首个、JarVerifier 校验最后 → 保留原平台签名与 `android.uid.system`）；STORED 条目保持 4 字节对齐
 - `scripts/build-exploit.sh`、`scripts/root-exec.sh`：交叉编译 ARM32 静态 `ptracepatch`/`payload`，推送并执行 root 命令
 - `scripts/install-patched-apk.sh`：带超时的 `adb install -r`
 - `scripts/wait-foreground.sh`：轮询等待指定包到前台（主机侧过滤）
+- `scripts/moxi-adb.sh`：设备端命令入口（见下节）
 - `scripts/adb_tap.py`、`scripts/adb_screenshot.py`：event1 坐标点击与可靠截图（`screencap` 写设备再 `pull`，`exec-out screencap` 在此设备会失败）
 - `device/`：设备侧脚本（探测、精简、清理、启动内置笔记、笔/橡皮注入）
 - `exploit/`：`ptracepatch.c`、`payload.c`/`payload.S` 及未采用实验源码，详见 `exploit/README.md`
-- `tests/`：标准库 `unittest` 契约测试（AXML 补丁、Master Key APK 构建）
+- `tests/`：标准库 `unittest` 契约测试（AXML 补丁、Master Key APK 构建、moxi-adb/busybox 与设备脚本 applet 约束）
 
 ## 构建补丁 APK
 
@@ -60,7 +62,7 @@ bash scripts/install-patched-apk.sh      # 约 50–70s，超时 180s
 
 - 不要对产物再跑 `zipalign` / `apksigner` / 重签名：Master Key 依赖「首个条目被运行时读取、最后一个原条目被签名校验」的结构和原 `META-INF`。
 - 原 APK 与该补丁按 `C970Z.2017-10-11` 构建匹配；其他构建 patch 可能冲突或偏移不符，需重新核对。
-- 可用环境变量：`MOXI_SERIAL`、`MOXI_ADB`、`MOXI_ADB_TIMEOUT`、`MOXI_WORK`、`MOXI_TOOLS`、`MOXI_JAVA`、`MOXI_ZIG`、`MOXI_EXPLOIT_OUT`、`MAVEN_REPO`。
+- 可用环境变量：`MOXI_SERIAL`、`MOXI_ADB`、`MOXI_ADB_TIMEOUT`、`MOXI_WORK`、`MOXI_TOOLS`、`MOXI_JAVA`、`MOXI_ZIG`、`MOXI_EXPLOIT_OUT`、`MAVEN_REPO`、`BUSYBOX_URL`、`MOXI_BUSYBOX`。
 
 ## 临时 root
 
@@ -78,6 +80,22 @@ bash scripts/root-exec.sh 'id'           # 期望 uid=0(root) gid=0(root)
 adb -s 192.168.3.83:5555 push device/debloat.sh /data/local/tmp/debloat.sh
 bash scripts/root-exec.sh 'sh /data/local/tmp/debloat.sh'
 ```
+
+## 设备端 busybox 与 moxi-adb
+
+设备 shell 缺少 `grep`/`head`/`tail`/`cp`/`strings`/`uiautomator`。`scripts/fetch-tools.sh` 会把静态 ARM32 busybox 放到 `tools/busybox-armv7l`；主机侧统一用 `scripts/moxi-adb.sh`（自动带 `-s` 与超时）：
+
+```bash
+bash scripts/fetch-tools.sh
+bash scripts/moxi-adb.sh install-busybox            # push -> /data/local/tmp/busybox, chmod, 验证
+bash scripts/moxi-adb.sh bsh '/data/local/tmp/busybox ls /data/local/tmp'
+bash scripts/moxi-adb.sh getprop 'ro\.product'   # 主机侧 grep -E 过滤
+bash scripts/moxi-adb.sh shell id                    # 普通 adb 参数透传
+```
+
+- `install-busybox` 推送并验证需 MOXI 开机后执行；主机侧脚本与假 adb 契约测试已通过。
+- 在 `bsh` 里调用 applet 请显式写 `/data/local/tmp/busybox <applet>`，不要假设 busybox sh 的 standalone PATH。
+- `device/*.sh` 不得调用设备缺失的 applet（契约测试会扫描）。
 
 ## 手写补丁使用与测试
 
@@ -99,6 +117,7 @@ bash scripts/root-exec.sh 'sh /data/local/tmp/debloat.sh'
 - 坐标点击用 `python3 scripts/adb_tap.py X Y`（`--serial`/`--adb` 可覆盖；event1 映射 `rx=y, ry=825-x`）。
 - 截图用 `python3 scripts/adb_screenshot.py work/screen.png --settle 1.0`：先等墨水屏局部刷新稳定，再 `screencap -p` 写设备后 `pull`，失败重试 3 次。
 - 等待前台：`bash scripts/wait-foreground.sh com.cy.chineseonline 60`（轮询 `dumpsys activity activities` 的主机侧输出）。
+- 设备侧命令统一用 `bash scripts/moxi-adb.sh ...`（见「设备端 busybox 与 moxi-adb」）。
 
 ## 开发与测试
 
