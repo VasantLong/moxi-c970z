@@ -67,7 +67,7 @@ def arm32_elf_fixture():
 
 class DeviceToolsTest(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(prefix="moxi-device-tools-", dir=str(Path.home() / "tmp"))
+        self._tmp = tempfile.TemporaryDirectory(prefix="moxi-device-tools-")
         self.tmp = Path(self._tmp.name)
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
